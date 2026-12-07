@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Sparse UDLF is pinned to commit `66262c8` (2026-12-03) in `scripts/build_sparse.sh`. In this
+  version RFE runs (without connected components; pyUDLF passes `perform_ccs=False` and refuses
+  `True`), BFSTree uses OpenMP threads, and the memory limits of RFE and BFSTree were removed. On
+  the synthetic dataset the ranked lists of the five methods are byte-identical to UDLF 1.70, with
+  any number of threads. The matrix output is still all zeros, so `output="matrix"` stays refused.
+- `scripts/build_sparse.sh` builds from scratch (`make clean`): the Sparse UDLF Makefile has no
+  header dependencies, so rebuilding after checking out another commit reused stale objects.
+- A Sparse UDLF build older than the pinned commit that stops RFE with "Missing method parameter"
+  is reported as such, with the hint to rebuild it.
+
+### Tests
+- The RFE comparison with UDLF 1.70 is a regular test again (it was a strict expected failure
+  waiting for the fix), also through the API; new test: the lists of BFSTree, RDPAC and LHRR do not
+  depend on the number of threads.
+
 ## 0.9.0 (2026-11-03)
 
 Targets UDLF 1.70. Every pyUDLF run is tested against UDLF executed directly on the same

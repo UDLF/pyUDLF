@@ -220,10 +220,12 @@ res.raw_metrics                           # measures written by Sparse UDLF itse
 O resultado é o mesmo `Result` do UDLF, e as `metrics` são calculadas pelo pyUDLF com as definições
 do UDLF. Os métodos podem ter o nome do UDLF (`"BFSTREE"`) ou do Sparse UDLF (`"BFSTree"`,
 `"CPRR_SPARSE"`). O Sparse UDLF só aceita listas ranqueadas com índices (sem matriz, nomes ou
-fusão). Ele tem três parâmetros a mais: `threads` no LHRR (padrão: o `threads` do `UDLF()`), e `b`
-e `memory_budget_mb` no BFSTREE. Na versão fixada (commit `de3c14c`), o RFE não roda (o leitor
-do config descarta as opções dele), o RFE com `perform_ccs=True` não é suportado e a matriz de
-saída sai zerada, por isso `output="matrix"` é recusado.
+fusão). O `threads` do `UDLF()` define as threads de todos os métodos (CPRR, RDPAC, BFSTREE e RFE
+pelo `OMP_NUM_THREADS`; o LHRR pelo próprio parâmetro `threads`, que tem ele como padrão); as listas
+não dependem do número de threads. O BFSTREE também aceita `b` e `memory_budget_mb`, que a versão
+fixada (commit `66262c8`) ignora. O RFE roda sem componentes conexos (`perform_ccs=True` é recusado,
+porque o Sparse UDLF não os implementa), e a matriz de saída sai zerada, por isso `output="matrix"`
+é recusado.
 
 ### Erros
 

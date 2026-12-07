@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/build_sparse.sh [DEST_DIR] [COMMIT]
 #
-# Defaults: DEST_DIR=.udlf, COMMIT=de3c14c (the repository has no tags yet).
+# Defaults: DEST_DIR=.udlf, COMMIT=66262c8 (the repository has no tags yet).
 # Two binaries end up in DEST_DIR/Sparse_UDLF/bin:
 #   udlf         built with -ffast-math: CPRR_SPARSE and LHRR_SPARSE;
 #   udlf_strict  built without fast-math: every method (RDPAC, RFE and BFSTree
@@ -21,7 +21,7 @@
 set -euo pipefail
 
 DEST_DIR="${1:-.udlf}"
-COMMIT="${2:-de3c14c}"
+COMMIT="${2:-66262c8}"
 REPO_URL="https://github.com/andreTomi/Sparse_UDLF.git"
 
 mkdir -p "$DEST_DIR"
@@ -61,5 +61,8 @@ if ! echo 'int main(){}' | "$CXX" -std=gnu++23 -x c++ -fsyntax-only - 2>/dev/nul
     MAKE_ARGS+=("BASE_FLAGS=-std=gnu++17 -O3 -g -fno-omit-frame-pointer -D_GNU_SOURCE")
 fi
 
+# The Makefile has no header dependencies: build from scratch, or a checkout of another commit
+# would reuse stale objects.
+make clean >/dev/null 2>&1 || true
 make -j"$(nproc 2>/dev/null || echo 2)" udlf udlf-strict "${MAKE_ARGS[@]}" >/dev/null
 echo "Sparse UDLF $COMMIT built at $(pwd)/bin (udlf, udlf_strict)"

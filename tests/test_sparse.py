@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 from conftest import N
-from pyUDLF import UDLF, UDLFNotFoundError, UDLFParamError, UDLFRunError, sparse
+from pyUDLF import UDLF, UDLFNotFoundError, UDLFParamError, sparse
 from test_sparse_binary import run_sparse, sparse_config
 
 PARAMS = {
@@ -24,6 +24,7 @@ PARAMS = {
     "LHRR": {"l": 100, "k": 10, "t": 2},
     "RDPAC": {"l": 50, "k_end": 10},
     "BFSTREE": {"l": 100, "k": 10},
+    "RFE": {"l": 100, "k": 10, "perform_ccs": False},
 }
 
 
@@ -143,9 +144,11 @@ def test_sparse_only_parameters(backend, rks):
 # RFE
 # --------------------------------------------------------------------------
 
-def test_rfe_failure_is_explained(backend, rks):
-    with pytest.raises(UDLFRunError, match="Validator.hpp"):
-        backend.run("RFE", ranked_lists=rks, params={"l": 100, "k": 10})
+def test_rfe_failure_of_old_builds_is_explained():
+    # builds older than the pinned commit drop the RFE flags and stop with this message
+    output = "Execution Error: Missing method parameter: PARAM_RFE_PERFORM_CCS"
+    problems = sparse.check_output(output)
+    assert any("older than" in p and "build_sparse.sh" in p for p in problems)
 
 
 def test_rfe_runs_without_connected_components(backend):

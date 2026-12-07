@@ -603,10 +603,11 @@ class UDLF:
         if sparse.RFE_CCS in values:
             if "perform_ccs" in given and values[sparse.RFE_CCS] == "TRUE":
                 raise UDLFParamError(f"perform_ccs=True is not supported by Sparse UDLF "
-                                     f"{sparse.PINNED_COMMIT} (work in progress there).")
+                                     f"{sparse.PINNED_COMMIT}: connected components are not "
+                                     "implemented there (it would run without them).")
             if "perform_ccs" not in given:
                 message = (f"RFE runs with perform_ccs=False: Sparse UDLF "
-                           f"{sparse.PINNED_COMMIT} does not support connected components yet "
+                           f"{sparse.PINNED_COMMIT} does not implement connected components "
                            "(UDLF 1.70 uses perform_ccs=True by default).")
                 logger.warning(message)
                 warnings.append(message)

@@ -1,6 +1,6 @@
 """
 Characterization of the Sparse UDLF binaries (https://github.com/andreTomi/Sparse_UDLF,
-commit de3c14c), run directly on configs written by hand: what pyUDLF relies on.
+commit 66262c8), run directly on configs written by hand: what pyUDLF relies on.
 
 Sparse UDLF builds two binaries: bin/udlf (fast-math; CPRR_SPARSE, LHRR_SPARSE)
 and bin/udlf_strict (every method; RDPAC, RFE and BFSTree refuse fast-math).
@@ -71,9 +71,6 @@ def test_lists_identical_to_udlf(method, sparse_dir, udlf_bin, data, tmp_path):
     assert np.array_equal(lists, udlf_reference(udlf_bin, data, base, tmp_path / "u"))
 
 
-@pytest.mark.xfail(strict=True, reason="Sparse UDLF de3c14c: PARAM_RFE_PERFORM_CCS, "
-                   "_RERANK_BY_EMB and _EXPORT_EMBEDDINGS are commented out in Validator.hpp, "
-                   "so the parser drops them and RFE stops with 'Missing method parameter'")
 def test_rfe_identical_to_udlf(sparse_dir, udlf_bin, data, tmp_path):
     proc = run_sparse(sparse_dir, "udlf_strict", sparse_config(data, "RFE", tmp_path / "s"),
                       tmp_path / "s")
@@ -82,12 +79,17 @@ def test_rfe_identical_to_udlf(sparse_dir, udlf_bin, data, tmp_path):
     assert np.array_equal(lists, udlf_reference(udlf_bin, data, "RFE", tmp_path / "u"))
 
 
-def test_rfe_fails_with_missing_parameter(sparse_dir, data, tmp_path):
-    proc = run_sparse(sparse_dir, "udlf_strict", sparse_config(data, "RFE", tmp_path),
-                      tmp_path)
-    assert proc.returncode == 1
-    assert "Unknown param PARAM_RFE_PERFORM_CCS" in proc.stderr
-    assert "Missing method parameter: PARAM_RFE_PERFORM_CCS" in proc.stdout
+@pytest.mark.parametrize("method", ["BFSTree", "RDPAC", "LHRR_SPARSE"])
+def test_lists_do_not_depend_on_threads(method, sparse_dir, data, tmp_path):
+    lists = []
+    for threads in (1, 4):
+        work = tmp_path / str(threads)
+        extra = {"PARAM_LHRR_SPARSE_THREADS": threads} if method == "LHRR_SPARSE" else {}
+        proc = run_sparse(sparse_dir, "udlf_strict", sparse_config(data, method, work, **extra),
+                          work, threads=threads)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        lists.append(np.loadtxt(work / "out.txt", dtype=np.int64))
+    assert np.array_equal(*lists)
 
 
 @pytest.mark.parametrize("method", ["RDPAC", "BFSTree", "RFE"])

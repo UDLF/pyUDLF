@@ -217,11 +217,12 @@ res.raw_metrics                           # measures written by Sparse UDLF itse
 The result is the same `Result` as with UDLF, and `metrics` are computed by pyUDLF with the UDLF
 definitions. Methods can be named as in UDLF (`"BFSTREE"`) or as in Sparse UDLF
 (`"BFSTree"`, `"CPRR_SPARSE"`). Sparse UDLF only takes ranked lists of element indices (no
-matrix, names or fusion). It adds three parameters: `threads` for LHRR (default: the
-`threads` of `UDLF()`), and `b` and `memory_budget_mb` for BFSTREE. In the pinned version
-(commit `de3c14c`), RFE does not run (its flags are dropped by the config parser), RFE with
-`perform_ccs=True` is not supported, and the matrix output is all zeros, so `output="matrix"` is
-refused.
+matrix, names or fusion). The `threads` of `UDLF()` sets the threads of every method (CPRR,
+RDPAC, BFSTREE and RFE through `OMP_NUM_THREADS`, LHRR through its own `threads` parameter,
+which defaults to it); the ranked lists do not depend on the number of threads. BFSTREE also
+accepts `b` and `memory_budget_mb`, which the pinned version (commit `66262c8`) ignores. RFE runs
+without connected components (`perform_ccs=True` is refused, since Sparse UDLF does not implement
+them), and the matrix output is all zeros, so `output="matrix"` is refused.
 
 ### Errors
 

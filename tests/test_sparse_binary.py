@@ -1,9 +1,9 @@
 """
 Characterization of the Sparse UDLF binaries (https://github.com/andreTomi/Sparse_UDLF,
-commit 66262c8), run directly on configs written by hand: what pyUDLF relies on.
+commit 22ca756), run directly on configs written by hand: what pyUDLF relies on.
 
 Sparse UDLF builds two binaries: bin/udlf (fast-math; CPRR_SPARSE, LHRR_SPARSE)
-and bin/udlf_strict (every method; RDPAC, RFE and BFSTree refuse fast-math).
+and bin/udlf_strict (every method; RDPAC, RFE, BFSTree and RLRECOM refuse fast-math).
 On the synthetic dataset its ranked lists are byte-identical to UDLF 1.70.
 """
 
@@ -24,6 +24,7 @@ METHODS = {
     "RDPAC": ("RDPAC", "udlf_strict"),
     "BFSTree": ("BFSTREE", "udlf_strict"),
     "RFE": ("RFE", "udlf_strict"),
+    "RLRECOM": ("RLRECOM", "udlf_strict"),
 }
 # Parameters of UDLF 1.70 that Sparse UDLF does not have
 NOT_PORTED = {"PARAM_RFE_EMBEDDINGS_PATH", "PARAM_RFE_CCS_PATH"}
@@ -79,7 +80,7 @@ def test_rfe_identical_to_udlf(sparse_dir, udlf_bin, data, tmp_path):
     assert np.array_equal(lists, udlf_reference(udlf_bin, data, "RFE", tmp_path / "u"))
 
 
-@pytest.mark.parametrize("method", ["BFSTree", "RDPAC", "LHRR_SPARSE"])
+@pytest.mark.parametrize("method", ["BFSTree", "RDPAC", "RLRECOM", "LHRR_SPARSE"])
 def test_lists_do_not_depend_on_threads(method, sparse_dir, data, tmp_path):
     lists = []
     for threads in (1, 4):
@@ -92,12 +93,13 @@ def test_lists_do_not_depend_on_threads(method, sparse_dir, data, tmp_path):
     assert np.array_equal(*lists)
 
 
-@pytest.mark.parametrize("method", ["RDPAC", "BFSTree", "RFE"])
+@pytest.mark.parametrize("method", ["RDPAC", "BFSTree", "RFE", "RLRECOM"])
 def test_fast_math_binary_refuses_strict_methods(method, sparse_dir, data, tmp_path):
     proc = run_sparse(sparse_dir, "udlf", sparse_config(data, method, tmp_path), tmp_path)
     assert proc.returncode == 1
-    assert "compiled with -ffast-math" in proc.stdout
-    assert "bin/udlf_strict" in proc.stdout
+    # RDPAC, BFSTree and RFE: "compiled with -ffast-math ... bin/udlf_strict";
+    # RLRECOM: "use the strict build (make udlf-strict)"
+    assert "udlf_strict" in proc.stdout or "udlf-strict" in proc.stdout
 
 
 @pytest.mark.parametrize("method", ["CPRR_SPARSE", "LHRR_SPARSE"])

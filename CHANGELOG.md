@@ -3,11 +3,16 @@
 ## Unreleased
 
 ### Changed
-- Sparse UDLF is pinned to commit `66262c8` (2026-12-03) in `scripts/build_sparse.sh`. In this
+- Sparse UDLF is pinned to commit `22ca756` (2026-12-07) in `scripts/build_sparse.sh`. In this
   version RFE runs (without connected components; pyUDLF passes `perform_ccs=False` and refuses
-  `True`), BFSTree uses OpenMP threads, and the memory limits of RFE and BFSTree were removed. On
-  the synthetic dataset the ranked lists of the five methods are byte-identical to UDLF 1.70, with
-  any number of threads. The matrix output is still all zeros, so `output="matrix"` stays refused.
+  `True`), BFSTree uses OpenMP threads, the memory limits of RFE and BFSTree were removed, and RFE
+  and BFSTree use 64-bit offsets (they stopped on datasets of 500 thousand images or more). On the
+  synthetic dataset the ranked lists are byte-identical to UDLF 1.70, with any number of threads.
+  The matrix output is still all zeros, so `output="matrix"` stays refused.
+
+### Added
+- RLRECOM in the sparse backend (Sparse UDLF `22ca756` implements it; it runs in `udlf_strict`,
+  with the parameters of UDLF 1.70).
 - `scripts/build_sparse.sh` builds from scratch (`make clean`): the Sparse UDLF Makefile has no
   header dependencies, so rebuilding after checking out another commit reused stale objects.
 - A Sparse UDLF build older than the pinned commit that stops RFE with "Missing method parameter"
@@ -15,8 +20,8 @@
 
 ### Tests
 - The RFE comparison with UDLF 1.70 is a regular test again (it was a strict expected failure
-  waiting for the fix), also through the API; new test: the lists of BFSTree, RDPAC and LHRR do not
-  depend on the number of threads.
+  waiting for the fix), also through the API; RLRECOM compared with UDLF 1.70 too; new test: the
+  lists of BFSTree, RDPAC, RLRECOM and LHRR do not depend on the number of threads.
 
 ## 0.9.0 (2026-11-03)
 

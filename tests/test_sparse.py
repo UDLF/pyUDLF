@@ -25,6 +25,7 @@ PARAMS = {
     "RDPAC": {"l": 50, "k_end": 10},
     "BFSTREE": {"l": 100, "k": 10},
     "RFE": {"l": 100, "k": 10, "perform_ccs": False},
+    "RLRECOM": {"l": 100, "k": 8},
 }
 
 

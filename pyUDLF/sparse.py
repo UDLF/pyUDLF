@@ -4,18 +4,19 @@ implementations of UDLF methods that scale to large datasets.
 
 It is used through pyUDLF.UDLF(bin_path=..., backend="sparse"). This module
 knows how Sparse UDLF differs from UDLF 1.70 (checked in its sources, commit
-66262c8, and by running it; see tests/test_sparse_binary.py):
+22ca756, and by running it; see tests/test_sparse_binary.py):
 
-- it implements CPRR, LHRR, RDPAC, RFE and BFSTREE, under the names
-  CPRR_SPARSE, LHRR_SPARSE, RDPAC, RFE and BFSTree, with parameters named
+- it implements CPRR, LHRR, RDPAC, RFE, BFSTREE and RLRECOM, under the names
+  CPRR_SPARSE, LHRR_SPARSE, RDPAC, RFE, BFSTree and RLRECOM, with parameters named
   PARAM_<that name>_<parameter>; on the synthetic dataset the ranked lists are
   byte-identical to UDLF 1.70, with any number of threads;
 - it builds two binaries: bin/udlf (-ffast-math) runs CPRR and LHRR,
-  bin/udlf_strict runs every method (RDPAC, RFE and BFSTree refuse fast-math);
+  bin/udlf_strict runs every method (RDPAC, RFE, BFSTree and RLRECOM refuse
+  fast-math);
 - it reads only ranked lists of element indices (no matrices, names or FUSION);
 - OUTPUT_FILE_PATH is the output file itself (UDLF 1.70 appends .txt), and the
   ranked lists are also copied to output/reranked_lists.txt in the working
-  directory; the matrix output is all zeros (still in commit 66262c8);
+  directory; the matrix output is all zeros (still in commit 22ca756);
 - its log has "EFFECTIVENESS BEFORE/AFTER RERANKING" blocks with values x100,
   followed by a "RELATIVE GAINS" block;
 - UDLF_TMPDIR sets the directory of its memory-mapped scratch files
@@ -24,7 +25,7 @@ knows how Sparse UDLF differs from UDLF 1.70 (checked in its sources, commit
 
 import re
 
-PINNED_COMMIT = "66262c8"
+PINNED_COMMIT = "22ca756"
 FAST_BINARY, STRICT_BINARY = "udlf", "udlf_strict"
 
 # UDLF 1.70 method -> (Sparse UDLF method, binary that runs it)
@@ -34,6 +35,7 @@ METHODS = {
     "RDPAC": ("RDPAC", STRICT_BINARY),
     "RFE": ("RFE", STRICT_BINARY),
     "BFSTREE": ("BFSTree", STRICT_BINARY),
+    "RLRECOM": ("RLRECOM", STRICT_BINARY),
 }
 
 # Parameters Sparse UDLF adds: method -> {short name: (parameter, default, type)}
@@ -52,7 +54,7 @@ NOT_PORTED = {
     "PARAM_RFE_CCS_PATH": None,
 }
 # RFE with connected components (PERFORM_CCS, the UDLF default) is not implemented in
-# Sparse UDLF (66262c8 warns and runs without them), so pyUDLF always passes FALSE
+# Sparse UDLF (22ca756 warns and runs without them), so pyUDLF always passes FALSE
 RFE_CCS = "PARAM_RFE_PERFORM_CCS"
 
 # Keys of the general part of the config that Sparse UDLF knows (Validator.hpp)

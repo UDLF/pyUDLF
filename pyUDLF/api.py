@@ -142,7 +142,7 @@ class UDLF:
             Default: a new temporary directory per run, removed at the end
             unless keep_files=True.
         backend (str): "udlf" (UDLF 1.70, default) or "sparse" (Sparse UDLF:
-            sparse CPRR, LHRR, RDPAC, RFE and BFSTREE for large datasets; see
+            sparse CPRR, LHRR, RDPAC, RFE, BFSTREE and RLRECOM for large datasets; see
             pyUDLF.sparse). "csr" is accepted as an alias of "sparse".
         threads (int, optional): number of threads of the binary
             (OMP_NUM_THREADS; with backend="sparse" also the threads of LHRR,

@@ -37,7 +37,7 @@ contêm, sem rótulos.
 O pyUDLF executa esses métodos a partir do Python: você passa arrays numpy (ou arquivos) e recebe
 de volta as listas re-ranqueadas e as medidas de avaliação (MAP, Precision@k, Recall@k) como
 arrays numpy e números. Os arquivos de configuração, os arquivos de entrada e o binário do UDLF
-ficam por conta do pyUDLF. A mesma API também roda o [Sparse UDLF](#sparse-udlf), que implementa CPRR, LHRR, RDPAC, RFE e BFSTREE
+ficam por conta do pyUDLF. A mesma API também roda o [Sparse UDLF](#sparse-udlf), que implementa CPRR, LHRR, RDPAC, RFE, BFSTREE e RLRECOM
 com matrizes esparsas para datasets grandes.
 
 Métodos (UDLF 1.70), com os nomes e artigos listados pelo UDLF:
@@ -202,8 +202,8 @@ res.map_after             # FUSION results only have metrics after fusion
 
 ### Sparse UDLF
 
-O [Sparse UDLF](https://github.com/andreTomi/Sparse_UDLF) implementa CPRR, LHRR, RDPAC, RFE e
-BFSTREE com matrizes esparsas, para datasets em que as matrizes densas N x N do UDLF não cabem na
+O [Sparse UDLF](https://github.com/andreTomi/Sparse_UDLF) implementa CPRR, LHRR, RDPAC, RFE, BFSTREE
+e RLRECOM com matrizes esparsas, para datasets em que as matrizes densas N x N do UDLF não cabem na
 memória. Com a mesma entrada, devolve as mesmas listas ranqueadas que o UDLF. Ele não tem build
 oficial: `scripts/build_sparse.sh` compila os dois binários (`udlf` e `udlf_strict`; o pyUDLF
 escolhe o certo para cada método). Passe a pasta deles com `bin_path=` ou com a variável de
@@ -223,7 +223,7 @@ do UDLF. Os métodos podem ter o nome do UDLF (`"BFSTREE"`) ou do Sparse UDLF (`
 fusão). O `threads` do `UDLF()` define as threads de todos os métodos (CPRR, RDPAC, BFSTREE e RFE
 pelo `OMP_NUM_THREADS`; o LHRR pelo próprio parâmetro `threads`, que tem ele como padrão); as listas
 não dependem do número de threads. O BFSTREE também aceita `b` e `memory_budget_mb`, que a versão
-fixada (commit `66262c8`) ignora. O RFE roda sem componentes conexos (`perform_ccs=True` é recusado,
+fixada (commit `22ca756`) ignora. O RFE roda sem componentes conexos (`perform_ccs=True` é recusado,
 porque o Sparse UDLF não os implementa), e a matriz de saída sai zerada, por isso `output="matrix"`
 é recusado.
 

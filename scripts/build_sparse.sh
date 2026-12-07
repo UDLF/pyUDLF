@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/build_sparse.sh [DEST_DIR] [COMMIT]
 #
-# Defaults: DEST_DIR=.udlf, COMMIT=66262c8 (the repository has no tags yet).
+# Defaults: DEST_DIR=.udlf, COMMIT=22ca756 (the repository has no tags yet).
 # Two binaries end up in DEST_DIR/Sparse_UDLF/bin:
 #   udlf         built with -ffast-math: CPRR_SPARSE and LHRR_SPARSE;
 #   udlf_strict  built without fast-math: every method (RDPAC, RFE and BFSTree
@@ -21,7 +21,7 @@
 set -euo pipefail
 
 DEST_DIR="${1:-.udlf}"
-COMMIT="${2:-66262c8}"
+COMMIT="${2:-22ca756}"
 REPO_URL="https://github.com/andreTomi/Sparse_UDLF.git"
 
 mkdir -p "$DEST_DIR"

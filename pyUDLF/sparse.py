@@ -4,19 +4,21 @@ implementations of UDLF methods that scale to large datasets.
 
 It is used through pyUDLF.UDLF(bin_path=..., backend="sparse"). This module
 knows how Sparse UDLF differs from UDLF 1.70 (checked in its sources, commit
-22ca756, and by running it; see tests/test_sparse_binary.py):
+1f22066, and by running it; see tests/test_sparse_binary.py):
 
-- it implements CPRR, LHRR, RDPAC, RFE, BFSTREE and RLRECOM, under the names
-  CPRR_SPARSE, LHRR_SPARSE, RDPAC, RFE, BFSTree and RLRECOM, with parameters named
-  PARAM_<that name>_<parameter>; on the synthetic dataset the ranked lists are
-  byte-identical to UDLF 1.70, with any number of threads;
+- it implements the 11 re-ranking methods of UDLF 1.70 (CPRR, LHRR, RDPAC, RFE, BFSTREE,
+  RLRECOM, RKGRAPH, RECKNNGRAPH, CORGRAPH, RLSIM, CONTEXTRR); three have other
+  names (CPRR_SPARSE, LHRR_SPARSE, BFSTree), and parameters are named
+  PARAM_<that name>_<parameter>; on the synthetic dataset the ranked lists and
+  the output matrices are identical to UDLF 1.70, with any number of threads;
 - it builds two binaries: bin/udlf (-ffast-math) runs CPRR and LHRR,
-  bin/udlf_strict runs every method (RDPAC, RFE, BFSTree and RLRECOM refuse
-  fast-math);
+  bin/udlf_strict runs every method (the others refuse fast-math);
 - it reads only ranked lists of element indices (no matrices, names or FUSION);
+  RLSIM and CONTEXTRR need complete lists (N columns);
 - OUTPUT_FILE_PATH is the output file itself (UDLF 1.70 appends .txt), and the
   ranked lists are also copied to output/reranked_lists.txt in the working
-  directory; the matrix output is all zeros (still in commit 22ca756);
+  directory; with a matrix output (same values as UDLF 1.70) no ranked lists are
+  written, and the log repeats the values before reranking as those after it;
 - its log has "EFFECTIVENESS BEFORE/AFTER RERANKING" blocks with values x100,
   followed by a "RELATIVE GAINS" block;
 - UDLF_TMPDIR sets the directory of its memory-mapped scratch files
@@ -25,7 +27,7 @@ knows how Sparse UDLF differs from UDLF 1.70 (checked in its sources, commit
 
 import re
 
-PINNED_COMMIT = "22ca756"
+PINNED_COMMIT = "1f22066"
 FAST_BINARY, STRICT_BINARY = "udlf", "udlf_strict"
 
 # UDLF 1.70 method -> (Sparse UDLF method, binary that runs it)
@@ -36,7 +38,16 @@ METHODS = {
     "RFE": ("RFE", STRICT_BINARY),
     "BFSTREE": ("BFSTree", STRICT_BINARY),
     "RLRECOM": ("RLRECOM", STRICT_BINARY),
+    "RKGRAPH": ("RKGRAPH", STRICT_BINARY),
+    "RECKNNGRAPH": ("RECKNNGRAPH", STRICT_BINARY),
+    "CORGRAPH": ("CORGRAPH", STRICT_BINARY),
+    "RLSIM": ("RLSIM", STRICT_BINARY),
+    "CONTEXTRR": ("CONTEXTRR", STRICT_BINARY),
 }
+
+# Methods that need complete ranked lists (N columns): Sparse UDLF refuses shorter
+# ones, and UDLF 1.70 runs on them without a warning but gives wrong results
+FULL_LISTS = ("RLSIM", "CONTEXTRR")
 
 # Parameters Sparse UDLF adds: method -> {short name: (parameter, default, type)}
 EXTRA_PARAMS = {
@@ -54,7 +65,7 @@ NOT_PORTED = {
     "PARAM_RFE_CCS_PATH": None,
 }
 # RFE with connected components (PERFORM_CCS, the UDLF default) is not implemented in
-# Sparse UDLF (22ca756 warns and runs without them), so pyUDLF always passes FALSE
+# Sparse UDLF (it warns and runs without them), so pyUDLF always passes FALSE
 RFE_CCS = "PARAM_RFE_PERFORM_CCS"
 
 # Keys of the general part of the config that Sparse UDLF knows (Validator.hpp)

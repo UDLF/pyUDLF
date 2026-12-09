@@ -26,7 +26,7 @@ EXPECTED = {
     "fusion.py": "Fused (CPRR): MAP",
     "per_query_analysis.py": "queries improved",
     "your_own_data.py": "MAP 0.5471 -> 0.7602",
-    "sparse_methods.py": "RDPAC     0.5471 -> 0.8172   0.5471 -> 0.8172   yes",
+    "sparse_methods.py": "CONTEXTRR   0.5561 -> 0.6496   0.5561 -> 0.6496   yes",
     "legacy_api.py": "Queries with the largest gain",
 }
 

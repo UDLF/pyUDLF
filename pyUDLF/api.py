@@ -247,13 +247,15 @@ class UDLF:
         """
         if self.backend == "sparse":
             return self._run_sparse(method, ranked_lists, matrix, params, classes, names,
-                                    precisions, recalls, output, keep_files)
+                                    precisions, recalls, output, output_matrix_type,
+                                    keep_files)
         method = _check_method(method)
         if (ranked_lists is None) == (matrix is None):
             raise UDLFParamError("Pass exactly one of ranked_lists= or matrix=.")
         with _RunDir(self.workdir, keep_files) as (work, kept):
             if ranked_lists is not None:
                 source = _prepare_ranked_lists(ranked_lists, work / "input.txt")
+                _check_full_lists(method, source)
             else:
                 source = _prepare_matrix(matrix, matrix_type, work / "input.txt")
             return self._execute(method, "UDL", [source], work, kept, params, classes,
@@ -451,7 +453,7 @@ class UDLF:
     # --------------------------------------------------------- Sparse UDLF
 
     def _run_sparse(self, method, ranked_lists, matrix, params, classes, names, precisions,
-                    recalls, output, keep_files):
+                    recalls, output, output_matrix_type, keep_files):
         try:
             base, sparse_method, binary = sparse.method_name(method)
         except ValueError as e:
@@ -460,17 +462,17 @@ class UDLF:
         if matrix is not None or ranked_lists is None:
             raise UDLFParamError("Sparse UDLF reads only ranked lists: pass ranked_lists= "
                                  "(for matrices use backend='udlf').")
-        if output == "matrix":
-            raise UDLFParamError(f"Sparse UDLF {sparse.PINNED_COMMIT} writes an all-zero distance "
-                                 "matrix: use output='ranked_lists' (or backend='udlf').")
-        if output != "ranked_lists":
+        if output not in ("ranked_lists", "matrix"):
             raise UDLFParamError("output must be 'ranked_lists' or 'matrix'.")
+        output_matrix_type = _check_choice(output_matrix_type, ("dist", "sim"),
+                                           "output_matrix_type")
 
         with _RunDir(self.workdir, keep_files) as (work, kept):
             source = _prepare_ranked_lists(ranked_lists, work / "input.txt")
             if source.rk_format != "NUM":
                 raise UDLFParamError("Sparse UDLF reads only ranked lists of element indices "
                                      "(not names).")
+            _check_full_lists(base, source)
             n = source.n
             values, warnings = self._sparse_params(base, sparse_method, params)
             udlf_view = sparse.udlf_values(dict(values, UDL_METHOD=sparse_method))
@@ -507,7 +509,8 @@ class UDLF:
                 "INPUT_FILE_LIST": names_path,
                 "INPUT_FILE_CLASSES": str(classes_path),
                 "OUTPUT_FILE": "TRUE",
-                "OUTPUT_FILE_FORMAT": "RK",
+                "OUTPUT_FILE_FORMAT": "MATRIX" if output == "matrix" else "RK",
+                "OUTPUT_MATRIX_TYPE": output_matrix_type,
                 "OUTPUT_RK_FORMAT": "NUM",
                 "OUTPUT_FILE_PATH": str(output_path),
                 "OUTPUT_LOG_FILE_PATH": str(work / "log.txt"),
@@ -533,14 +536,25 @@ class UDLF:
             stdout, problems = self._execute_sparse(binary_path, str(config_path), str(work),
                                                     scratch=work / "scratch")
             if not problems and not output_path.is_file():
-                problems.append("Sparse UDLF did not write the ranked lists")
+                problems.append(f"Sparse UDLF did not write the {output.replace('_', ' ')}")
             if problems:
                 raise UDLFRunError(problems, stdout, config_text)
 
-            top = np.ascontiguousarray(_read_top_array(output_path, None))
-            warnings += _repeated_elements_warning(top)
-            raw = sparse.parse_log((work / "log.txt").read_text()) \
-                if evaluate and (work / "log.txt").is_file() else {}
+            out_matrix = None
+            if output == "matrix":
+                # Sparse UDLF then writes no ranked lists, and its log repeats the
+                # values before reranking as the values after it: the evaluation
+                # uses the top of each row of the matrix (the same lists as the
+                # ranked lists output, on the test dataset)
+                out_matrix = _read_matrix(output_path, n, np.float64)
+                order = out_matrix if output_matrix_type == "DIST" else -out_matrix
+                top = np.argsort(order, axis=1, kind="stable")[:, :out_size].astype(np.int32)
+                raw = {}
+            else:
+                top = np.ascontiguousarray(_read_top_array(output_path, None))
+                warnings += _repeated_elements_warning(top)
+                raw = sparse.parse_log((work / "log.txt").read_text()) \
+                    if evaluate and (work / "log.txt").is_file() else {}
 
             metrics, evaluation_data = {}, None
             if evaluate:
@@ -556,7 +570,9 @@ class UDLF:
                 files = {"config": str(config_path), "log": str(work / "log.txt"),
                          "lists": names_path, "classes": str(classes_path),
                          "output": str(output_path)}
-            return Result(sparse_method, ranked_lists=top, metrics=metrics,
+            # as with UDLF, the output is either the ranked lists or the matrix
+            return Result(sparse_method, ranked_lists=None if output == "matrix" else top,
+                          matrix=out_matrix, metrics=metrics,
                           time=sparse.parse_time(stdout), config=config_text, stdout=stdout,
                           files=files, evaluation_data=evaluation_data, warnings=warnings,
                           raw_metrics=raw)
@@ -649,15 +665,14 @@ class UDLF:
         if values.get("OUTPUT_FILE", "TRUE") == "TRUE" and out_file and os.path.isfile(out_file):
             if out_format == "MATRIX":
                 matrix = _read_matrix(out_file, n, np.float64)
-                if not matrix.any():
-                    warnings.append(f"The matrix written by Sparse UDLF {sparse.PINNED_COMMIT} "
-                                    "is all zeros (a bug of that version).")
             else:
                 top = np.ascontiguousarray(_read_top_array(out_file, None))
                 warnings += _repeated_elements_warning(top)
         log_path = values.get("OUTPUT_LOG_FILE_PATH", "")
+        # with a matrix output the log repeats the values before reranking as
+        # those after it
         raw = sparse.parse_log(Path(log_path).read_text()) if log_path and \
-            os.path.isfile(log_path) else {}
+            os.path.isfile(log_path) and out_format != "MATRIX" else {}
 
         metrics, evaluation_data = {}, None
         list_path, classes_path = values.get("INPUT_FILE_LIST"), values.get("INPUT_FILE_CLASSES")
@@ -726,13 +741,15 @@ class _Source:
     """An input of a run: a file UDLF reads, plus how to read it back."""
 
     def __init__(self, path, n, file_format, rk_format="NUM", matrix_type="DIST",
-                 array=None):
+                 array=None, columns=None):
         self.path = path
         self.n = n
         self.file_format = file_format
         self.rk_format = rk_format
         self.matrix_type = matrix_type
         self.array = array
+        # positions per ranked list (a matrix has N)
+        self.columns = columns if columns is not None else n
 
     def ranked_lists(self, depth, names):
         """Input ranked lists (top `depth`), as indices, for the evaluation."""
@@ -876,6 +893,16 @@ def _check_sizes(method, values, n):
                                  f"Pass a smaller value in params.")
 
 
+def _check_full_lists(method, source):
+    """RLSIM and CONTEXTRR need complete ranked lists (N positions per list)."""
+    if method in sparse.FULL_LISTS and source.columns < source.n:
+        raise UDLFParamError(
+            f"{method} needs complete ranked lists ({source.n} positions per list, one per "
+            f"element), got {source.columns}: UDLF 1.70 gives wrong results on shorter lists "
+            "(without a warning) and Sparse UDLF refuses them. Pass complete lists (or, with "
+            "backend='udlf', a matrix).")
+
+
 def _measure_depths(values, config_name, out_size, name):
     """k values of P@k / Recall@k: given ones are checked, defaults filtered."""
     if values is None:
@@ -908,7 +935,7 @@ def _prepare_ranked_lists(value, dest):
         if not first:
             raise UDLFParamError(f"Ranked lists file is empty: {path}")
         rk_format = "NUM" if all(x.isdigit() for x in first) else "STR"
-        return _Source(path, _count_lines(path), "RK", rk_format)
+        return _Source(path, _count_lines(path), "RK", rk_format, columns=len(first))
 
     array = np.asarray(value)
     if array.ndim != 2 or array.size == 0:
@@ -921,7 +948,7 @@ def _prepare_ranked_lists(value, dest):
     if array.min() < 0 or array.max() >= n:
         raise UDLFParamError(f"ranked_lists values must be indices in [0, {n - 1}].")
     np.savetxt(dest, array, fmt="%d")
-    return _Source(str(dest), n, "RK", "NUM", array=array)
+    return _Source(str(dest), n, "RK", "NUM", array=array, columns=array.shape[1])
 
 
 def _prepare_matrix(value, matrix_type, dest):

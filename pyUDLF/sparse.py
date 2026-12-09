@@ -4,18 +4,21 @@ implementations of UDLF methods that scale to large datasets.
 
 It is used through pyUDLF.UDLF(bin_path=..., backend="sparse"). This module
 knows how Sparse UDLF differs from UDLF 1.70 (checked in its sources, commit
-de3c14c, and by running it; see tests/test_sparse_binary.py):
+1f22066, and by running it; see tests/test_sparse_binary.py):
 
-- it implements CPRR, LHRR, RDPAC, RFE and BFSTREE, under the names
-  CPRR_SPARSE, LHRR_SPARSE, RDPAC, RFE and BFSTree, with parameters named
-  PARAM_<that name>_<parameter>; on the synthetic dataset the ranked lists are
-  byte-identical to UDLF 1.70;
+- it implements the 11 re-ranking methods of UDLF 1.70 (CPRR, LHRR, RDPAC, RFE, BFSTREE,
+  RLRECOM, RKGRAPH, RECKNNGRAPH, CORGRAPH, RLSIM, CONTEXTRR); three have other
+  names (CPRR_SPARSE, LHRR_SPARSE, BFSTree), and parameters are named
+  PARAM_<that name>_<parameter>; on the synthetic dataset the ranked lists and
+  the output matrices are identical to UDLF 1.70, with any number of threads;
 - it builds two binaries: bin/udlf (-ffast-math) runs CPRR and LHRR,
-  bin/udlf_strict runs every method (RDPAC, RFE and BFSTree refuse fast-math);
+  bin/udlf_strict runs every method (the others refuse fast-math);
 - it reads only ranked lists of element indices (no matrices, names or FUSION);
+  RLSIM and CONTEXTRR need complete lists (N columns);
 - OUTPUT_FILE_PATH is the output file itself (UDLF 1.70 appends .txt), and the
   ranked lists are also copied to output/reranked_lists.txt in the working
-  directory; the matrix output is all zeros in commit de3c14c;
+  directory; with a matrix output (same values as UDLF 1.70) no ranked lists are
+  written, and the log repeats the values before reranking as those after it;
 - its log has "EFFECTIVENESS BEFORE/AFTER RERANKING" blocks with values x100,
   followed by a "RELATIVE GAINS" block;
 - UDLF_TMPDIR sets the directory of its memory-mapped scratch files
@@ -24,7 +27,7 @@ de3c14c, and by running it; see tests/test_sparse_binary.py):
 
 import re
 
-PINNED_COMMIT = "de3c14c"
+PINNED_COMMIT = "1f22066"
 FAST_BINARY, STRICT_BINARY = "udlf", "udlf_strict"
 
 # UDLF 1.70 method -> (Sparse UDLF method, binary that runs it)
@@ -34,7 +37,17 @@ METHODS = {
     "RDPAC": ("RDPAC", STRICT_BINARY),
     "RFE": ("RFE", STRICT_BINARY),
     "BFSTREE": ("BFSTree", STRICT_BINARY),
+    "RLRECOM": ("RLRECOM", STRICT_BINARY),
+    "RKGRAPH": ("RKGRAPH", STRICT_BINARY),
+    "RECKNNGRAPH": ("RECKNNGRAPH", STRICT_BINARY),
+    "CORGRAPH": ("CORGRAPH", STRICT_BINARY),
+    "RLSIM": ("RLSIM", STRICT_BINARY),
+    "CONTEXTRR": ("CONTEXTRR", STRICT_BINARY),
 }
+
+# Methods that need complete ranked lists (N columns): Sparse UDLF refuses shorter
+# ones, and UDLF 1.70 runs on them without a warning but gives wrong results
+FULL_LISTS = ("RLSIM", "CONTEXTRR")
 
 # Parameters Sparse UDLF adds: method -> {short name: (parameter, default, type)}
 EXTRA_PARAMS = {
@@ -51,8 +64,8 @@ NOT_PORTED = {
     "PARAM_RFE_EMBEDDINGS_PATH": None,
     "PARAM_RFE_CCS_PATH": None,
 }
-# RFE with connected components (PERFORM_CCS, the UDLF default) is refused by
-# Sparse UDLF de3c14c as work in progress
+# RFE with connected components (PERFORM_CCS, the UDLF default) is not implemented in
+# Sparse UDLF (it warns and runs without them), so pyUDLF always passes FALSE
 RFE_CCS = "PARAM_RFE_PERFORM_CCS"
 
 # Keys of the general part of the config that Sparse UDLF knows (Validator.hpp)
@@ -118,9 +131,10 @@ def check_output(output, method=None):
     for pattern in _ERROR_PATTERNS:
         problems += [f"Sparse UDLF: {m.group(1).strip()}" for m in pattern.finditer(output)]
     if f"Missing method parameter: {RFE_CCS}" in output:
-        problems.append(f"Sparse UDLF {PINNED_COMMIT} cannot run RFE: {RFE_CCS} and the other "
-                        "RFE flags are commented out in its Validator.hpp, so the config parser "
-                        "drops them")
+        problems.append(f"This Sparse UDLF build is older than {PINNED_COMMIT} and cannot run "
+                        f"RFE: {RFE_CCS} and the other RFE flags are commented out in its "
+                        "Validator.hpp, so the config parser drops them. Rebuild it with "
+                        "scripts/build_sparse.sh")
     if any("Unknown method" in p for p in problems):
         registry = available_methods(output)
         if registry:

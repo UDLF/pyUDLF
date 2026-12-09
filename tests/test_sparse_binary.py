@@ -1,10 +1,11 @@
 """
 Characterization of the Sparse UDLF binaries (https://github.com/andreTomi/Sparse_UDLF,
-commit de3c14c), run directly on configs written by hand: what pyUDLF relies on.
+commit 1f22066), run directly on configs written by hand: what pyUDLF relies on.
 
 Sparse UDLF builds two binaries: bin/udlf (fast-math; CPRR_SPARSE, LHRR_SPARSE)
-and bin/udlf_strict (every method; RDPAC, RFE and BFSTree refuse fast-math).
-On the synthetic dataset its ranked lists are byte-identical to UDLF 1.70.
+and bin/udlf_strict (every method; the other ones refuse fast-math). On the
+synthetic dataset its ranked lists are byte-identical to UDLF 1.70, and its
+output matrices have the same values.
 """
 
 import os
@@ -24,7 +25,14 @@ METHODS = {
     "RDPAC": ("RDPAC", "udlf_strict"),
     "BFSTree": ("BFSTREE", "udlf_strict"),
     "RFE": ("RFE", "udlf_strict"),
+    "RLRECOM": ("RLRECOM", "udlf_strict"),
+    "RKGRAPH": ("RKGRAPH", "udlf_strict"),
+    "RECKNNGRAPH": ("RECKNNGRAPH", "udlf_strict"),
+    "CORGRAPH": ("CORGRAPH", "udlf_strict"),
+    "RLSIM": ("RLSIM", "udlf_strict"),
+    "CONTEXTRR": ("CONTEXTRR", "udlf_strict"),
 }
+STRICT = [m for m, (_, binary) in METHODS.items() if binary == "udlf_strict"]
 # Parameters of UDLF 1.70 that Sparse UDLF does not have
 NOT_PORTED = {"PARAM_RFE_EMBEDDINGS_PATH", "PARAM_RFE_CCS_PATH"}
 
@@ -71,9 +79,6 @@ def test_lists_identical_to_udlf(method, sparse_dir, udlf_bin, data, tmp_path):
     assert np.array_equal(lists, udlf_reference(udlf_bin, data, base, tmp_path / "u"))
 
 
-@pytest.mark.xfail(strict=True, reason="Sparse UDLF de3c14c: PARAM_RFE_PERFORM_CCS, "
-                   "_RERANK_BY_EMB and _EXPORT_EMBEDDINGS are commented out in Validator.hpp, "
-                   "so the parser drops them and RFE stops with 'Missing method parameter'")
 def test_rfe_identical_to_udlf(sparse_dir, udlf_bin, data, tmp_path):
     proc = run_sparse(sparse_dir, "udlf_strict", sparse_config(data, "RFE", tmp_path / "s"),
                       tmp_path / "s")
@@ -82,20 +87,66 @@ def test_rfe_identical_to_udlf(sparse_dir, udlf_bin, data, tmp_path):
     assert np.array_equal(lists, udlf_reference(udlf_bin, data, "RFE", tmp_path / "u"))
 
 
-def test_rfe_fails_with_missing_parameter(sparse_dir, data, tmp_path):
-    proc = run_sparse(sparse_dir, "udlf_strict", sparse_config(data, "RFE", tmp_path),
-                      tmp_path)
-    assert proc.returncode == 1
-    assert "Unknown param PARAM_RFE_PERFORM_CCS" in proc.stderr
-    assert "Missing method parameter: PARAM_RFE_PERFORM_CCS" in proc.stdout
+@pytest.mark.parametrize("method", STRICT + ["LHRR_SPARSE"])
+def test_lists_do_not_depend_on_threads(method, sparse_dir, data, tmp_path):
+    lists = []
+    for threads in (1, 4):
+        work = tmp_path / str(threads)
+        extra = {"PARAM_LHRR_SPARSE_THREADS": threads} if method == "LHRR_SPARSE" else {}
+        proc = run_sparse(sparse_dir, "udlf_strict", sparse_config(data, method, work, **extra),
+                          work, threads=threads)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        lists.append(np.loadtxt(work / "out.txt", dtype=np.int64))
+    assert np.array_equal(*lists)
 
 
-@pytest.mark.parametrize("method", ["RDPAC", "BFSTree", "RFE"])
+@pytest.mark.parametrize("method", STRICT)
 def test_fast_math_binary_refuses_strict_methods(method, sparse_dir, data, tmp_path):
     proc = run_sparse(sparse_dir, "udlf", sparse_config(data, method, tmp_path), tmp_path)
     assert proc.returncode == 1
-    assert "compiled with -ffast-math" in proc.stdout
-    assert "bin/udlf_strict" in proc.stdout
+    # "compiled with -ffast-math ... bin/udlf_strict" or "use the strict build
+    # (make udlf-strict)"
+    assert "udlf_strict" in proc.stdout or "udlf-strict" in proc.stdout
+
+
+@pytest.mark.parametrize("matrix_type", ["DIST", "SIM"])
+@pytest.mark.parametrize("method", list(METHODS))
+def test_matrix_output_matches_udlf(method, matrix_type, sparse_dir, udlf_bin, data,
+                                    tmp_path):
+    """Same values as UDLF 1.70 (printed differently); no ranked lists are written,
+    and the top of each row gives the ranked lists of the RK output."""
+    base, binary = METHODS[method]
+    as_matrix = ("OUTPUT_FILE_FORMAT = RK",
+                 f"OUTPUT_FILE_FORMAT = MATRIX\nOUTPUT_MATRIX_TYPE = {matrix_type}")
+    work = tmp_path / "s"
+    proc = run_sparse(sparse_dir, binary,
+                      sparse_config(data, method, work).replace(*as_matrix), work)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    matrix = np.loadtxt(work / "out.txt")
+    assert not (work / "output" / "reranked_lists.txt").exists()
+
+    udlf_work = tmp_path / "u"
+    udlf_work.mkdir()
+    proc = run_direct(udlf_bin, base_config(data, base, METHOD_CASES[base], udlf_work / "out",
+                                            udlf_work / "log.txt").replace(*as_matrix),
+                      udlf_work)
+    assert proc.returncode == 0, proc.stdout
+    np.testing.assert_array_equal(matrix, np.loadtxt(udlf_work / "out.txt"))
+
+    lists = udlf_reference(udlf_bin, data, base, tmp_path / "rk")
+    order = matrix if matrix_type == "DIST" else -matrix
+    top = np.argsort(order, axis=1, kind="stable")[:, :lists.shape[1]]
+    np.testing.assert_array_equal(top, lists)
+
+
+@pytest.mark.parametrize("method", ["RLSIM", "CONTEXTRR"])
+def test_incomplete_lists_are_refused(method, sparse_dir, data, tmp_path):
+    short = tmp_path / "short.txt"
+    np.savetxt(short, np.loadtxt(data["rk_num"], dtype=np.int64)[:, :100], fmt="%d")
+    config = sparse_config(data, method, tmp_path).replace(data["rk_num"], str(short))
+    proc = run_sparse(sparse_dir, "udlf_strict", config, tmp_path)
+    assert proc.returncode != 0
+    assert "input ranking size must be N*N" in proc.stdout + proc.stderr
 
 
 @pytest.mark.parametrize("method", ["CPRR_SPARSE", "LHRR_SPARSE"])

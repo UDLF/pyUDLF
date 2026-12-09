@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Sparse UDLF is pinned to commit `1f22066` (2026-12-08) in `scripts/build_sparse.sh`. It
+  implements the 11 re-ranking methods of UDLF 1.70 (all but NONE), and its matrix output is fixed: on the synthetic
+  dataset the output matrices (DIST and SIM) have the same values as those of UDLF 1.70, for every
+  method. Since commit `22ca756` (2026-12-07) RFE runs (without connected components; pyUDLF passes `perform_ccs=False` and refuses
+  `True`), BFSTree uses OpenMP threads, the memory limits of RFE and BFSTree were removed, and RFE
+  and BFSTree use 64-bit offsets (they stopped on datasets of 500 thousand images or more). On the
+  synthetic dataset the ranked lists are byte-identical to UDLF 1.70, with any number of threads.
+- RLSIM and CONTEXTRR refuse ranked lists shorter than N (with both backends): UDLF 1.70 runs on
+  them without a warning but gives wrong results (it expects N positions per list), and Sparse
+  UDLF stops with "input ranking size must be N*N".
+
+### Added
+- RLRECOM, RKGRAPH, RECKNNGRAPH, CORGRAPH, RLSIM and CONTEXTRR in the sparse backend (they run in
+  `udlf_strict`, with the parameters of UDLF 1.70).
+- `output="matrix"` (with `output_matrix_type`) in the sparse backend. Sparse UDLF then writes no
+  ranked lists, and its log repeats the measures before reranking as those after it, so pyUDLF
+  evaluates the top of each row of the matrix (the same lists as the ranked lists output) and
+  leaves `raw_metrics` empty; `run_config()` with a matrix output no longer warns about zeros.
+- `scripts/build_sparse.sh` builds from scratch (`make clean`): the Sparse UDLF Makefile has no
+  header dependencies, so rebuilding after checking out another commit reused stale objects.
+- A Sparse UDLF build older than the pinned commit that stops RFE with "Missing method parameter"
+  is reported as such, with the hint to rebuild it.
+
+### Tests
+- The RFE comparison with UDLF 1.70 is a regular test again (it was a strict expected failure
+  waiting for the fix), also through the API; every method of Sparse UDLF is compared with UDLF
+  1.70 (directly and through the API), as are the output matrices (DIST and SIM, all methods);
+  the lists of every strict method and of LHRR do not depend on the number of threads; the fast-math
+  binary refuses every strict method; RLSIM and CONTEXTRR refuse incomplete lists.
+
 ## 0.9.0 (2026-11-03)
 
 Targets UDLF 1.70. Every pyUDLF run is tested against UDLF executed directly on the same

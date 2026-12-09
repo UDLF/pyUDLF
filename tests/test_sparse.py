@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 from conftest import N
-from pyUDLF import UDLF, UDLFNotFoundError, UDLFParamError, UDLFRunError, sparse
+from pyUDLF import UDLF, UDLFNotFoundError, UDLFParamError, sparse
 from test_sparse_binary import run_sparse, sparse_config
 
 PARAMS = {
@@ -24,6 +24,13 @@ PARAMS = {
     "LHRR": {"l": 100, "k": 10, "t": 2},
     "RDPAC": {"l": 50, "k_end": 10},
     "BFSTREE": {"l": 100, "k": 10},
+    "RFE": {"l": 100, "k": 10, "perform_ccs": False},
+    "RLRECOM": {"l": 100, "k": 8},
+    "RKGRAPH": {"l": 100, "k": 10},
+    "RECKNNGRAPH": {"l": 100, "k": 10},
+    "CORGRAPH": {"l": 100, "k": 10},
+    "RLSIM": {"topk": 10, "ck": 100},
+    "CONTEXTRR": {"l": 25, "k": 7},
 }
 
 
@@ -63,6 +70,22 @@ def test_run_matches_udlf(method, backend, reference, rks, labels):
         assert res.metrics[section] == pytest.approx(original.metrics[section], abs=1.5e-4)
         assert res.raw_metrics[section] == pytest.approx(res.metrics[section], abs=1.5e-4)
     assert res.warnings == []
+
+
+@pytest.mark.parametrize("matrix_type", ["dist", "sim"])
+@pytest.mark.parametrize("method", ["CPRR", "RLSIM", "CORGRAPH"])
+def test_matrix_output_matches_udlf(method, matrix_type, backend, reference, rks, labels):
+    kwargs = dict(ranked_lists=rks, params=PARAMS[method], classes=labels, output="matrix",
+                  output_matrix_type=matrix_type)
+    res = backend.run(method, **kwargs)
+    original = reference.run(method, **kwargs)
+
+    assert res.ranked_lists is None and res.matrix.shape == (N, N)
+    np.testing.assert_array_equal(res.matrix, original.matrix)
+    # the evaluation uses the top of each row, as the ranked lists output would
+    lists = backend.run(method, ranked_lists=rks, params=PARAMS[method], classes=labels)
+    assert res.metrics == lists.metrics
+    assert res.raw_metrics == {}         # the log of Sparse UDLF is wrong here
 
 
 def test_run_matches_direct_run(backend, sparse_dir, data, tmp_path, rks, labels):
@@ -143,9 +166,11 @@ def test_sparse_only_parameters(backend, rks):
 # RFE
 # --------------------------------------------------------------------------
 
-def test_rfe_failure_is_explained(backend, rks):
-    with pytest.raises(UDLFRunError, match="Validator.hpp"):
-        backend.run("RFE", ranked_lists=rks, params={"l": 100, "k": 10})
+def test_rfe_failure_of_old_builds_is_explained():
+    # builds older than the pinned commit drop the RFE flags and stop with this message
+    output = "Execution Error: Missing method parameter: PARAM_RFE_PERFORM_CCS"
+    problems = sparse.check_output(output)
+    assert any("older than" in p and "build_sparse.sh" in p for p in problems)
 
 
 def test_rfe_runs_without_connected_components(backend):
@@ -210,7 +235,7 @@ def test_run_config(method, backend, reference, data, tmp_path, monkeypatch, rks
     assert res.metrics["after"] == pytest.approx(original.metrics["after"], abs=1.5e-4)
 
 
-def test_run_config_matrix_output_is_reported(backend, data, tmp_path, monkeypatch):
+def test_run_config_matrix_output(backend, data, tmp_path, monkeypatch):
     cfg = tmp_path / "config.ini"
     cfg.write_text(sparse_config(data, "CPRR_SPARSE", tmp_path).replace(
         "OUTPUT_FILE_FORMAT = RK", "OUTPUT_FILE_FORMAT = MATRIX"))
@@ -218,8 +243,9 @@ def test_run_config_matrix_output_is_reported(backend, data, tmp_path, monkeypat
 
     res = backend.run_config(cfg)
 
-    assert res.matrix.shape == (N, N) and res.ranked_lists is None
-    assert any("all zeros" in w for w in res.warnings)
+    assert res.matrix.shape == (N, N) and res.matrix.any() and res.ranked_lists is None
+    assert res.files["matrix"] == str(tmp_path / "out.txt")
+    assert res.warnings == [] and res.raw_metrics == {}
 
 
 # --------------------------------------------------------------------------
@@ -227,9 +253,10 @@ def test_run_config_matrix_output_is_reported(backend, data, tmp_path, monkeypat
 # --------------------------------------------------------------------------
 
 @pytest.mark.parametrize("kwargs, message", [
-    (dict(method="RLSIM"), "implements only"),
+    (dict(method="FUSION"), "implements only"),
     (dict(matrix=np.eye(N), ranked_lists=None), "only ranked lists"),
-    (dict(output="matrix"), "all-zero"),
+    (dict(output="lists"), "output must be"),
+    (dict(output="matrix", output_matrix_type="rank"), "output_matrix_type"),
     (dict(params={"l": 100, "k": 150}), "larger than l"),
     (dict(params={"l": N + 1}), "larger than the dataset"),
     (dict(params={"kk": 1}), "Unknown parameter"),
@@ -243,6 +270,17 @@ def test_invalid_runs(backend, rks, kwargs, message):
 def test_input_shorter_than_l(backend, rks):
     with pytest.raises(UDLFParamError, match="reads 100 per line"):
         backend.run("CPRR", ranked_lists=rks[:, :50], params=PARAMS["CPRR"])
+
+
+@pytest.mark.parametrize("method", ["RLSIM", "CONTEXTRR"])
+def test_incomplete_lists_are_refused(method, backend, reference, rks, data, tmp_path):
+    """Sparse UDLF stops on them; UDLF 1.70 runs and gives wrong results."""
+    short = tmp_path / "short.txt"
+    np.savetxt(short, rks[:, :100], fmt="%d")
+    for udlf in (backend, reference):
+        for lists in (rks[:, :100], str(short)):
+            with pytest.raises(UDLFParamError, match="complete ranked lists"):
+                udlf.run(method, ranked_lists=lists, params=PARAMS[method])
 
 
 def test_string_ranked_lists_and_fusion_are_not_supported(backend, data, rks):

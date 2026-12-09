@@ -36,8 +36,8 @@ re-ranks them using the contextual information they contain, with no labels.
 pyUDLF runs these methods from Python: you pass numpy arrays (or files) and get back
 the re-ranked lists and the evaluation measures (MAP, Precision@k, Recall@k) as numpy arrays
 and numbers. The configuration files, input files and the UDLF binary are handled for you.
-The same API also runs [Sparse UDLF](#sparse-udlf), which implements CPRR, LHRR, RDPAC, RFE and BFSTREE
-with sparse matrices for large datasets.
+The same API also runs [Sparse UDLF](#sparse-udlf), which implements the 11 re-ranking methods of
+UDLF with sparse matrices for large datasets.
 
 Methods (UDLF 1.70), with the names and papers listed by UDLF:
 
@@ -199,10 +199,10 @@ res.map_after             # FUSION results only have metrics after fusion
 
 ### Sparse UDLF
 
-[Sparse UDLF](https://github.com/andreTomi/Sparse_UDLF) implements CPRR, LHRR, RDPAC, RFE and
-BFSTREE with sparse matrices, for datasets where the dense N x N matrices of UDLF do not fit in
-memory. On the same input it returns the same ranked lists as UDLF. It has no official build:
-`scripts/build_sparse.sh` compiles its two binaries (`udlf` and `udlf_strict`; pyUDLF picks the
+[Sparse UDLF](https://github.com/andreTomi/Sparse_UDLF) implements the 11 re-ranking methods of
+UDLF 1.70 (every method but NONE) with sparse matrices, for datasets where the dense N x N
+matrices of UDLF do not fit in memory. On the same input it returns the same ranked lists and
+output matrices as UDLF. It has no official build: `scripts/build_sparse.sh` compiles its two binaries (`udlf` and `udlf_strict`; pyUDLF picks the
 right one for each method). Pass their directory with `bin_path=` or the `UDLF_SPARSE_BIN`
 environment variable.
 
@@ -217,11 +217,18 @@ res.raw_metrics                           # measures written by Sparse UDLF itse
 The result is the same `Result` as with UDLF, and `metrics` are computed by pyUDLF with the UDLF
 definitions. Methods can be named as in UDLF (`"BFSTREE"`) or as in Sparse UDLF
 (`"BFSTree"`, `"CPRR_SPARSE"`). Sparse UDLF only takes ranked lists of element indices (no
-matrix, names or fusion). It adds three parameters: `threads` for LHRR (default: the
-`threads` of `UDLF()`), and `b` and `memory_budget_mb` for BFSTREE. In the pinned version
-(commit `de3c14c`), RFE does not run (its flags are dropped by the config parser), RFE with
-`perform_ccs=True` is not supported, and the matrix output is all zeros, so `output="matrix"` is
-refused.
+matrix, names or fusion); `output="matrix"` works as with UDLF. The `threads` of `UDLF()` sets
+the threads of every method (through `OMP_NUM_THREADS`; LHRR through its own `threads` parameter,
+which defaults to it); the ranked lists do not depend on the number of threads. BFSTREE also
+accepts `b` and `memory_budget_mb`, which the pinned version (commit `1f22066`) ignores. RFE runs
+without connected components (`perform_ccs=True` is refused, since Sparse UDLF does not implement
+them).
+
+RLSIM and CONTEXTRR need complete ranked lists (N positions per list, or a matrix with UDLF): with
+shorter lists UDLF 1.70 gives wrong results without a warning and Sparse UDLF stops, so pyUDLF
+refuses them with both backends. Note also that UDLF 1.70 computes matrix offsets with 32-bit
+integers: above about 46 thousand elements RLRECOM, RKGRAPH and CORGRAPH crash, and RECKNNGRAPH
+returns wrong lists (it crashes above about 65 thousand). Sparse UDLF does not have this limit.
 
 ### Errors
 
